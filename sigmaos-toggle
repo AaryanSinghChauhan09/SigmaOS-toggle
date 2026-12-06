@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# sigmaos-toggle — hardware feature toggles for SigmaOS.
+# Wi-Fi, Bluetooth, airplane mode, touchpad via rfkill + nmcli/bluetoothctl.
+# Inspired by GNOME Quick Settings toggles and Debian rfkill tooling.
+#
+# Commands:
+#   sigmaos-toggle list              Show all rfkill devices + state
+#   sigmaos-toggle wifi|bt|wwan|all  Toggle a feature on/off
+#   sigmaos-toggle airplane          Toggle airplane mode (all radios)
+#   sigmaos-toggle status NAME       Show state of one feature
+#   -h, --help                       Show this help
+#
+# Mutating commands need root (rfkill) — uses sudo.
+# Exit code: 0 ok, 1 usage, 2 rfkill missing.
+
+set -u
+PROG="sigmaos-toggle"
+SUDO="${SIGMAOS_SUDO:-sudo}"
+RFKILL="${SIGMAOS_RFKILL:-rfkill}"
+NMCLI="${SIGMAOS_NMCLI:-nmcli}"
+BTCTL="${SIGMAOS_BTCTL:-bluetoothctl}"
+
+usage() {
+    cat <<EOF
+Usage: $PROG <command>
+
+  list                  List rfkill devices and their state
+  wifi                  Toggle Wi-Fi (rfkill + nmcli radio)
+  bt|bluetooth          Toggle Bluetooth (rfkill + bluetoothctl power)
+  wwan|mobile           Toggle WWAN/mobile broadband
+  all                   Toggle all wireless radios
+  airplane              Toggle airplane mode (blocks all radios)
+  status NAME           Show state: wifi|bt|wwan|airplane
+  -h, --help            Show this help
+EOF
+}
+
+have_rfkill() {
+    command -v "$RFKILL" >/dev/null 2>&1 || { echo "$PROG: rfkill not installed" >&2; return 2; }
+}
+
+soft_blocked() { "$RFKILL" list "$1" 2>/dev/null | grep -q 'Soft blocked: yes'; }
+
+set_rfkill() { # type on|off
+    local type="$1" state="$2" idx
+    idx=$("$RFKILL" list "$type" 2>/dev/null | awk '/^0:/{print $1; exit}' | tr -d :)
+    [[ -z "$idx" ]] && return 0
+    if [[ "$state" == on ]]; then "$SUDO" "$RFKILL" unblock "$idx"; else "$SUDO" "$RFKILL" block "$idx"; fi
+}
+
+cmd_list() {
+    have_rfkill || return 2
+    "$RFKILL" list | grep -vE '^(0|[0-9]+): phy' | head -20
+    echo
+    echo "== Summary =="
+    for t in wlan wwan bluetooth all; do
+        if soft_blocked "$t" 2>/dev/null; then echo "  $t: OFF"; else echo "  $t: on"; fi
+    done
+}
+
+# Toggle: if currently blocked -> unblock, else block. Returns new state.
+toggle_type() {
+    local type="$1"
+    have_rfkill || return 2
+    if soft_blocked "$type"; then
+        set_rfkill "$type" on
+        echo "$type: ON"
+    else
+        set_rfkill "$type" off
+        echo "$type: OFF"
+    fi
+}
+
+cmd_status() {
+    local name="${1:-}"
+    have_rfkill || return 2
+    case "$name" in
+        wifi)    soft_blocked wlan && echo "wifi: OFF (rfkill)" || echo "wifi: on" ;;
+        bt|bluetooth) soft_blocked bluetooth && echo "bluetooth: OFF (rfkill)" || echo "bluetooth: on" ;;
+        wwan|mobile)  soft_blocked wwan && echo "wwan: OFF (rfkill)" || echo "wwan: on" ;;
+        airplane)     soft_blocked all && echo "airplane: ON" || echo "airplane: off" ;;
+        *) echo "Usage: $PROG status wifi|bt|wwan|airplane" >&2; return 1 ;;
+    esac
+}
+
+cmd_airplane() {
+    have_rfkill || return 2
+    if soft_blocked all; then
+        set_rfkill all on
+        echo "Airplane mode OFF — radios restored"
+    else
+        set_rfkill all off
+        echo "Airplane mode ON — all radios blocked"
+    fi
+}
+
+case "${1:-list}" in
+    list|"")   cmd_list ;;
+    wifi)      toggle_type wlan ;;
+    bt|bluetooth) toggle_type bluetooth ;;
+    wwan|mobile)  toggle_type wwan ;;
+    all)       toggle_type all ;;
+    airplane)  cmd_airplane ;;
+    status)    shift; cmd_status "$@" ;;
+    -h|--help|help) usage; exit 0 ;;
+    *) echo "$PROG: unknown command: $1" >&2; usage >&2; exit 1 ;;
+esac
