@@ -1,6 +1,6 @@
 ---
 name: sigmaos-toggle-maintenance
-description: Maintain SigmaOS-toggle (sigmaos): Hardware feature toggles — Wi-Fi/BT/WWAN/airplane via rfkill+nmcli/bluetoothctl.
+description: "Maintain SigmaOS-toggle (sigmaos): Hardware feature toggles — Wi-Fi/BT/WWAN/airplane via rfkill+nmcli/bluetoothctl."
 ---
 
 # SigmaOS-toggle Maintenance & Parity Skill
