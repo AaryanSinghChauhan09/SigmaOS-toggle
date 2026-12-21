@@ -26,6 +26,17 @@ Usage: $PROG <command>
 
 bash -n clean; list/status verified (BT soft-blocked detected)
 
+## Quick start
+
+```sh
+./sigmaos-toggle --help
+```
+
+## What's next
+
+- Regression-watch: keep parity audits green, respond to fleet issues, and document behavior changes in `wiki/`.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
+
 ## Build & Test
 
 ```sh
